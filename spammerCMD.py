@@ -6,9 +6,8 @@ import sys
 try:
     import keyboard
 except ImportError:
-    print("❌ Install 'keyboard': pip install keyboard")
+    print("Установите библиотеку: pip install keyboard")
     sys.exit(1)
-
 
 WINDOW_COUNT = 50
 OPEN_DELAY = 0.1
@@ -19,27 +18,30 @@ procs = []
 procs_lock = threading.Lock()
 
 
-def open_cmd_windows(count: int) -> int:
+def open_cmd_windows(count):
     opened = 0
+
     for i in range(count):
         if stop_event.is_set():
             break
+
         try:
             p = subprocess.Popen("cmd", creationflags=subprocess.CREATE_NEW_CONSOLE)
             with procs_lock:
                 procs.append(p)
             opened += 1
         except OSError as e:
-            print(f"⚠️  Failed to open window #{i + 1}: {e}")
+            print(f"Не удалось открыть окно {i + 1}: {e}")
+
         time.sleep(OPEN_DELAY)
 
-    print(f"✅ Opened {opened} of {count} windows")
-    return opened
+    print(f"Открыто окон: {opened} из {count}")
 
 
-def close_cmd_windows() -> None:
+def close_cmd_windows():
     if stop_event.is_set():
         return
+
     stop_event.set()
 
     with procs_lock:
@@ -50,13 +52,16 @@ def close_cmd_windows() -> None:
             try:
                 p.terminate()
             except Exception as e:
-                print(f"⚠️  terminate() error: {e}")
+                print(f"Ошибка terminate(): {e}")
 
     deadline = time.time() + 2.0
+
     for p in snapshot:
         remaining = deadline - time.time()
+
         if remaining <= 0:
             break
+
         try:
             p.wait(timeout=remaining)
         except subprocess.TimeoutExpired:
@@ -66,42 +71,48 @@ def close_cmd_windows() -> None:
                 pass
 
     closed = sum(1 for p in snapshot if p.poll() is not None)
-    print(f"🧹 Closed {closed} windows")
+    print(f"Закрыто окон: {closed}")
 
 
-def wait_for_hotkey() -> None:
-    print(f"⌨️  Press {HOTKEY_TO_CLOSE.upper()} to close all windows...")
+def wait_for_hotkey():
+    print(f"Нажмите {HOTKEY_TO_CLOSE.upper()}, чтобы закрыть все окна.")
+
     try:
         keyboard.wait(HOTKEY_TO_CLOSE)
     except Exception as e:
-        print(f"⚠️  Hotkey wait error: {e}")
+        print(f"Ошибка отслеживания клавиши: {e}")
         return
+
     close_cmd_windows()
 
 
-def main() -> None:
-    print("🚀 Starting program...")
+def main():
+    print("Запуск программы.")
 
-    hotkey_thread = threading.Thread(target=wait_for_hotkey, name="hotkey-listener", daemon=True)
+    hotkey_thread = threading.Thread(target=wait_for_hotkey, daemon=True)
     hotkey_thread.start()
 
     try:
         open_cmd_windows(WINDOW_COUNT)
+
         if not stop_event.is_set():
-            print(f"🟢 All windows opened. Press {HOTKEY_TO_CLOSE.upper()} to close them.")
-            while hotkey_thread.is_alive():
-                hotkey_thread.join(timeout=0.5)
+            print(f"Все окна открыты. Нажмите {HOTKEY_TO_CLOSE.upper()}, чтобы закрыть их.")
+            hotkey_thread.join()
+
     except KeyboardInterrupt:
-        print("\n⚠️  Interrupted by user (Ctrl+C).")
+        print("\nПрограмма прервана пользователем (Ctrl+C).")
         close_cmd_windows()
+
     finally:
         if not stop_event.is_set():
             close_cmd_windows()
+
         try:
             keyboard.unhook_all()
         except Exception:
             pass
-        print("👋 Program finished.")
+
+        print("Программа завершена.")
 
 
 if __name__ == "__main__":
